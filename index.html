@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Générateur — Sensibilisation Cyber</title>
+  <link rel="stylesheet" href="admin/admin.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>🛡️ Générateur de sensibilisation cyber <span class="badge">admin</span></h1>
+    <span class="badge">100 % navigateur · export HTML autonome</span>
+  </header>
+
+  <div class="layout">
+    <!-- ============================ PANNEAU DE CONFIGURATION ============================ -->
+    <div class="config-pane">
+
+      <section class="card">
+        <h2>👤 Client &amp; identité</h2>
+        <label class="field">
+          <span>Nom du client</span>
+          <input type="text" id="clientName" placeholder="Ex. Société ACME" value="Société ACME">
+        </label>
+        <label class="field">
+          <span>Logo (PNG / JPG / SVG)</span>
+          <input type="file" id="logoInput" accept="image/*">
+        </label>
+        <div class="logo-preview" id="logoPreview"><span>Aucun logo</span></div>
+        <button class="btn-secondary" id="logoClear" style="margin-top:8px;font-size:.78rem;padding:6px 10px;">Retirer le logo</button>
+      </section>
+
+      <section class="card">
+        <h2>🎨 Thème graphique</h2>
+        <div class="swatches" id="swatches"></div>
+        <div class="row">
+          <label class="field"><span>Couleur principale</span><input type="color" id="primary"></label>
+          <label class="field"><span>Couleur d'accent</span><input type="color" id="accent"></label>
+        </div>
+        <div class="row">
+          <label class="field"><span>Fond</span><input type="color" id="bg"></label>
+          <label class="field"><span>Texte</span><input type="color" id="textColor"></label>
+        </div>
+        <label class="field"><span>Police</span><select id="font"></select></label>
+      </section>
+
+      <section class="card">
+        <h2>🌍 Langues du projet</h2>
+        <div class="lang-grid" id="languages"></div>
+        <label class="field" style="margin-top:12px;">
+          <span>Langue par défaut</span>
+          <select id="defaultLang"></select>
+        </label>
+        <p class="hint">Les participants pourront basculer entre les langues cochées. Le contenu non traduit retombe sur la langue par défaut.</p>
+      </section>
+
+      <section class="card">
+        <h2>📚 Thèmes &amp; questions</h2>
+        <div id="themes"></div>
+        <p class="hint">Cochez les thèmes, fixez le nombre de questions et le niveau de complexité pour chacun.</p>
+      </section>
+
+      <section class="card">
+        <h2>⚙️ Options du quiz</h2>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="optFeedback" checked>
+            <span><span class="t">Feedback par question</span><br><span class="d">Affiche la bonne réponse et l'explication après chaque question.</span></span></label>
+          <label class="check"><input type="checkbox" id="optResults" checked>
+            <span><span class="t">Écran de résultats</span><br><span class="d">Score global et détail par thème en fin de parcours.</span></span></label>
+          <label class="check"><input type="checkbox" id="optCert">
+            <span><span class="t">Attestation</span><br><span class="d">Génère une attestation imprimable (nom, date, score).</span></span></label>
+          <label class="check"><input type="checkbox" id="optCsv">
+            <span><span class="t">Export CSV des réponses</span><br><span class="d">Le participant peut télécharger le détail de ses réponses.</span></span></label>
+          <label class="check"><input type="checkbox" id="optShuffle">
+            <span><span class="t">Mélanger les questions</span><br><span class="d">Ordre aléatoire à chaque session.</span></span></label>
+        </div>
+        <label class="field" style="margin-top:12px;">
+          <span>Seuil de réussite (%)</span>
+          <input type="number" id="optPassing" min="0" max="100" value="70">
+        </label>
+      </section>
+
+      <div class="export-bar">
+        <button class="btn-primary btn-block" id="exportBtn">⬇️ Exporter le fichier HTML</button>
+        <p class="hint">Un fichier <code>.html</code> autonome est téléchargé : copiez-le simplement sur l'intranet du client.</p>
+      </div>
+    </div>
+
+    <!-- ============================ APERÇU ============================ -->
+    <div class="preview-pane">
+      <div class="preview-toolbar">
+        <h2>Aperçu en direct</h2>
+        <span class="count-pill" id="qCount">0 question</span>
+      </div>
+      <div class="preview-empty" id="previewEmpty" style="display:none;">
+        Sélectionnez au moins un thème pour afficher l'aperçu.
+      </div>
+      <iframe class="preview-frame" id="preview" title="Aperçu du quiz"></iframe>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- ======================================================================
+       GABARIT DU QUIZ AUTONOME
+       Lu comme texte par l'admin, la config JSON est injectée à la place de
+       /*__QUIZ_CONFIG__*/null, puis le tout est téléchargé en .html.
+       Les balises </script> internes sont échappées en <\/script>.
+  ======================================================================= -->
+  <script type="text/plain" id="quiz-runtime-template"><!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensibilisation à la cybersécurité</title>
+<style>
+  :root { --primary:#0ea5e9; --accent:#0284c7; --bg:#f8fafc; --text:#0f172a; --font:system-ui,sans-serif; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:var(--font); background:var(--bg); color:var(--text); }
+  .wrap { max-width:760px; margin:0 auto; padding:24px 18px 60px; }
+  .topbar { display:flex; align-items:center; gap:14px; padding:14px 0; border-bottom:2px solid var(--primary); margin-bottom:24px; }
+  .topbar img { max-height:48px; }
+  .topbar .name { font-weight:700; font-size:1.1rem; }
+  .topbar .langs { margin-left:auto; display:flex; gap:6px; }
+  .topbar .langs button { background:transparent; border:1px solid #cbd5e1; border-radius:6px; padding:4px 8px; cursor:pointer; font-size:.85rem; }
+  .topbar .langs button.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+  .card { background:#fff; border:1px solid #e2e8f0; border-radius:14px; padding:26px; box-shadow:0 6px 20px rgba(15,23,42,.05); }
+  h1 { font-size:1.6rem; margin:.2em 0; }
+  h2 { font-size:1.25rem; margin:.2em 0 .6em; }
+  p.lead { color:#475569; }
+  .btn { font-family:inherit; font-size:1rem; font-weight:600; border:none; border-radius:10px; padding:12px 22px; cursor:pointer; background:var(--primary); color:#fff; }
+  .btn:hover { filter:brightness(1.07); }
+  .btn:disabled { opacity:.5; cursor:not-allowed; }
+  .btn-ghost { background:transparent; color:var(--primary); border:1px solid var(--primary); }
+  .field { margin:16px 0; }
+  .field label { display:block; font-size:.9rem; color:#475569; margin-bottom:6px; }
+  .field input { width:100%; padding:11px; border:1px solid #cbd5e1; border-radius:8px; font-size:1rem; }
+  .progress { height:8px; background:#e2e8f0; border-radius:99px; overflow:hidden; margin-bottom:8px; }
+  .progress > i { display:block; height:100%; background:var(--primary); transition:width .3s; }
+  .meta { display:flex; justify-content:space-between; font-size:.82rem; color:#64748b; margin-bottom:18px; }
+  .theme-tag { display:inline-block; font-size:.72rem; font-weight:600; color:var(--accent); background:rgba(2,132,199,.1); padding:2px 10px; border-radius:99px; margin-bottom:10px; }
+  .options { display:flex; flex-direction:column; gap:10px; margin:18px 0; }
+  .option { display:flex; align-items:center; gap:12px; padding:14px 16px; border:2px solid #e2e8f0; border-radius:10px; cursor:pointer; transition:border-color .1s, background .1s; }
+  .option:hover { border-color:var(--primary); }
+  .option.selected { border-color:var(--primary); background:rgba(14,165,233,.06); }
+  .option.correct { border-color:#22c55e; background:rgba(34,197,94,.1); }
+  .option.wrong { border-color:#ef4444; background:rgba(239,68,68,.1); }
+  .option input { width:18px; height:18px; accent-color:var(--primary); }
+  .hint { font-size:.8rem; color:#64748b; }
+  .feedback { margin-top:18px; padding:14px 16px; border-radius:10px; font-size:.95rem; }
+  .feedback.ok { background:rgba(34,197,94,.12); border:1px solid #22c55e; }
+  .feedback.ko { background:rgba(239,68,68,.1); border:1px solid #ef4444; }
+  .feedback strong { display:block; margin-bottom:4px; }
+  .actions { display:flex; gap:12px; justify-content:flex-end; margin-top:24px; flex-wrap:wrap; }
+  .score-ring { text-align:center; margin:10px 0 20px; }
+  .score-ring .pct { font-size:3rem; font-weight:800; color:var(--primary); }
+  .badge-res { display:inline-block; padding:6px 16px; border-radius:99px; font-weight:700; }
+  .badge-res.pass { background:rgba(34,197,94,.15); color:#15803d; }
+  .badge-res.fail { background:rgba(239,68,68,.12); color:#b91c1c; }
+  .theme-row { display:flex; align-items:center; gap:12px; margin:10px 0; }
+  .theme-row .lbl { flex:1; font-size:.92rem; }
+  .theme-row .bar { width:120px; height:8px; background:#e2e8f0; border-radius:99px; overflow:hidden; }
+  .theme-row .bar > i { display:block; height:100%; background:var(--primary); }
+  .theme-row .val { font-size:.85rem; color:#64748b; width:48px; text-align:right; }
+  /* Attestation */
+  #certificate { display:none; }
+  .cert { border:6px double var(--primary); border-radius:14px; padding:40px; text-align:center; background:#fff; }
+  .cert img { max-height:60px; margin-bottom:10px; }
+  .cert h2 { font-size:1.8rem; letter-spacing:.05em; }
+  .cert .who { font-size:1.5rem; font-weight:700; margin:18px 0; border-bottom:1px solid #cbd5e1; display:inline-block; padding:0 30px 6px; }
+  .cert .sc { font-size:1.2rem; color:var(--accent); font-weight:700; }
+  @media print {
+    body * { visibility:hidden; }
+    #certificate, #certificate * { visibility:visible; }
+    #certificate { display:block !important; position:absolute; top:0; left:0; width:100%; }
+    .cert-actions { display:none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<div class="wrap" id="certificate"></div>
+
+<script>
+(function () {
+  "use strict";
+  var CFG = /*__QUIZ_CONFIG__*/null;
+  if (!CFG) { document.getElementById("app").textContent = "Configuration manquante."; return; }
+
+  // Thème graphique.
+  var root = document.documentElement.style;
+  root.setProperty("--primary", CFG.theme.primary);
+  root.setProperty("--accent", CFG.theme.accent);
+  root.setProperty("--bg", CFG.theme.bg);
+  root.setProperty("--text", CFG.theme.text);
+  root.setProperty("--font", CFG.theme.font);
+
+  var lang = CFG.defaultLang;
+  var state = { screen: "intro", index: 0, answers: [], sel: [], checked: false, name: "" };
+
+  function t(key) {
+    var u = CFG.ui[lang] || CFG.ui[CFG.defaultLang] || {};
+    return u[key] != null ? u[key] : key;
+  }
+  function qc(q) { return q.i18n[lang] || q.i18n[CFG.defaultLang] || q.i18n[Object.keys(q.i18n)[0]]; }
+  function themeLabel(id) { var m = CFG.themeLabels[id] || {}; return m[lang] || m[CFG.defaultLang] || id; }
+  function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+    return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
+  function eq(a, b) { a = a.slice().sort(); b = b.slice().sort(); return a.length === b.length && a.every(function (v, i) { return v === b[i]; }); }
+
+  var app = document.getElementById("app");
+
+  function topbar() {
+    var logo = CFG.client.logo ? '<img src="' + CFG.client.logo + '" alt="logo">' : "";
+    var langs = "";
+    if (CFG.languages.length > 1) {
+      langs = '<div class="langs">' + CFG.languages.map(function (c) {
+        return '<button data-lang="' + c + '"' + (c === lang ? ' class="active"' : "") + ">" + c.toUpperCase() + "</button>";
+      }).join("") + "</div>";
+    }
+    return '<div class="topbar">' + logo + '<span class="name">' + esc(CFG.client.name) + "</span>" + langs + "</div>";
+  }
+
+  function render() {
+    var html = topbar();
+    if (state.screen === "intro") html += renderIntro();
+    else if (state.screen === "quiz") html += renderQuestion();
+    else if (state.screen === "end") html += renderEnd();
+    app.innerHTML = html;
+    wire();
+  }
+
+  function renderIntro() {
+    var nameField = CFG.features.certificate
+      ? '<div class="field"><label>' + esc(t("yourName")) + '</label><input type="text" id="nameInput" value="' + esc(state.name) + '"></div>'
+      : "";
+    return '<div class="card">' +
+      "<h1>" + esc(t("moduleTitle")) + "</h1>" +
+      '<p class="lead">' + esc(t("intro")) + "</p>" +
+      nameField +
+      '<div class="actions"><button class="btn" id="startBtn">' + esc(t("begin")) + "</button></div>" +
+    "</div>";
+  }
+
+  function renderQuestion() {
+    var q = CFG.questions[state.index];
+    var c = qc(q);
+    var total = CFG.questions.length;
+    var pct = Math.round((state.index) / total * 100);
+    var multi = q.type === "multiple";
+    var inputType = multi ? "checkbox" : "radio";
+
+    var opts = c.options.map(function (label, i) {
+      var cls = "option";
+      if (state.sel.indexOf(i) >= 0) cls += " selected";
+      if (state.checked) {
+        if (q.correct.indexOf(i) >= 0) cls += " correct";
+        else if (state.sel.indexOf(i) >= 0) cls += " wrong";
+      }
+      return '<label class="' + cls + '"><input type="' + inputType + '" name="opt" value="' + i + '"' +
+        (state.sel.indexOf(i) >= 0 ? " checked" : "") + (state.checked ? " disabled" : "") + "> <span>" + esc(label) + "</span></label>";
+    }).join("");
+
+    var feedback = "";
+    if (state.checked && CFG.features.feedback) {
+      var ok = eq(state.sel, q.correct);
+      feedback = '<div class="feedback ' + (ok ? "ok" : "ko") + '"><strong>' +
+        esc(ok ? t("correct") : t("incorrect")) + "</strong>" + esc(c.explanation) + "</div>";
+    }
+
+    var btn;
+    var last = state.index === total - 1;
+    if (CFG.features.feedback && !state.checked) {
+      btn = '<button class="btn" id="validateBtn">' + esc(t("validate")) + "</button>";
+    } else {
+      btn = '<button class="btn" id="nextBtn">' + esc(last ? t("finish") : t("next")) + "</button>";
+    }
+
+    return '<div class="card">' +
+      '<div class="progress"><i style="width:' + pct + '%"></i></div>' +
+      '<div class="meta"><span>' + esc(t("question")) + " " + (state.index + 1) + " " + esc(t("of")) + " " + total + "</span></div>" +
+      '<span class="theme-tag">' + esc(themeLabel(q.theme)) + "</span>" +
+      "<h2>" + esc(c.question) + "</h2>" +
+      (multi ? '<p class="hint">' + esc(t("multipleHint")) + "</p>" : "") +
+      '<div class="options">' + opts + "</div>" +
+      feedback +
+      '<div class="actions">' + btn + "</div>" +
+    "</div>";
+  }
+
+  function renderEnd() {
+    var total = CFG.questions.length;
+    var correct = state.answers.filter(function (a) { return a.correct; }).length;
+    var pct = Math.round(correct / total * 100);
+    var passed = pct >= CFG.features.passing;
+
+    var body;
+    if (CFG.features.results) {
+      // Détail par thème.
+      var byTheme = {};
+      CFG.questions.forEach(function (q, i) {
+        byTheme[q.theme] = byTheme[q.theme] || { ok: 0, n: 0 };
+        byTheme[q.theme].n++;
+        if (state.answers[i] && state.answers[i].correct) byTheme[q.theme].ok++;
+      });
+      var rows = Object.keys(byTheme).map(function (id) {
+        var d = byTheme[id]; var p = Math.round(d.ok / d.n * 100);
+        return '<div class="theme-row"><span class="lbl">' + esc(themeLabel(id)) + "</span>" +
+          '<span class="bar"><i style="width:' + p + '%"></i></span>' +
+          '<span class="val">' + d.ok + "/" + d.n + "</span></div>";
+      }).join("");
+      body = '<div class="score-ring"><div class="pct">' + pct + "%</div>" +
+        '<span class="badge-res ' + (passed ? "pass" : "fail") + '">' + esc(passed ? t("passed") : t("failed")) + "</span></div>" +
+        "<h2>" + esc(t("byTheme")) + "</h2>" + rows;
+    } else {
+      body = '<div class="score-ring"><h1>' + esc(t("congrats")) + '</h1><p class="lead">' + esc(t("keepLearning")) + "</p></div>";
+    }
+
+    var actions = '<button class="btn-ghost btn" id="restartBtn">' + esc(t("restart")) + "</button>";
+    if (CFG.features.csv) actions += '<button class="btn-ghost btn" id="csvBtn">' + esc(t("exportCsv")) + "</button>";
+    if (CFG.features.certificate) actions += '<button class="btn" id="certBtn">' + esc(t("downloadCert")) + "</button>";
+
+    return '<div class="card"><h1>' + esc(t("results")) + "</h1>" + body +
+      '<div class="actions">' + actions + "</div></div>";
+  }
+
+  function showCertificate() {
+    var total = CFG.questions.length;
+    var correct = state.answers.filter(function (a) { return a.correct; }).length;
+    var pct = Math.round(correct / total * 100);
+    var logo = CFG.client.logo ? '<img src="' + CFG.client.logo + '" alt="logo">' : "";
+    var date = new Date().toLocaleDateString(lang);
+    var cert = document.getElementById("certificate");
+    cert.innerHTML = '<div class="cert">' + logo +
+      "<h2>" + esc(t("certificate")) + "</h2>" +
+      "<p>" + esc(t("certIntro")) + "</p>" +
+      '<div class="who">' + esc(state.name || "—") + "</div>" +
+      "<p>" + esc(t("certBody")) + " — <strong>" + esc(CFG.client.name) + "</strong></p>" +
+      '<p class="sc">' + esc(t("certScore")) + " " + pct + "%</p>" +
+      "<p>" + esc(t("certDate")) + " : " + esc(date) + "</p>" +
+      '<div class="cert-actions actions" style="justify-content:center;">' +
+        '<button class="btn" onclick="window.print()">' + esc(t("print")) + "</button>" +
+        '<button class="btn-ghost btn" id="certBack">&larr;</button>' +
+      "</div></div>";
+    cert.style.display = "block";
+    app.style.display = "none";
+    document.getElementById("certBack").addEventListener("click", function () {
+      cert.style.display = "none"; app.style.display = "block";
+    });
+  }
+
+  function downloadCsv() {
+    var rows = [["#", "theme", "question", "your_answer", "correct_answer", "is_correct"]];
+    CFG.questions.forEach(function (q, i) {
+      var c = qc(q);
+      var a = state.answers[i] || { sel: [] };
+      var mine = a.sel.map(function (k) { return c.options[k]; }).join(" | ");
+      var good = q.correct.map(function (k) { return c.options[k]; }).join(" | ");
+      rows.push([i + 1, themeLabel(q.theme), c.question, mine, good, a.correct ? "1" : "0"]);
+    });
+    var csv = rows.map(function (r) {
+      return r.map(function (v) { return '"' + String(v).replace(/"/g, '""') + '"'; }).join(",");
+    }).join("\r\n");
+    var blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "resultats.csv";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  function recordAnswer() {
+    var q = CFG.questions[state.index];
+    state.answers[state.index] = { sel: state.sel.slice(), correct: eq(state.sel, q.correct) };
+  }
+
+  function wire() {
+    // Sélecteur de langue.
+    Array.prototype.forEach.call(document.querySelectorAll(".langs button"), function (b) {
+      b.addEventListener("click", function () { lang = b.getAttribute("data-lang"); render(); });
+    });
+
+    if (state.screen === "intro") {
+      var sb = document.getElementById("startBtn");
+      if (sb) sb.addEventListener("click", function () {
+        var ni = document.getElementById("nameInput");
+        if (ni) state.name = ni.value;
+        state.screen = "quiz"; state.index = 0; state.answers = []; state.sel = []; state.checked = false;
+        render();
+      });
+    }
+
+    if (state.screen === "quiz") {
+      Array.prototype.forEach.call(document.querySelectorAll('input[name="opt"]'), function (inp) {
+        inp.addEventListener("change", function () {
+          var v = +inp.value;
+          if (inp.type === "radio") state.sel = [v];
+          else {
+            var k = state.sel.indexOf(v);
+            if (k >= 0) state.sel.splice(k, 1); else state.sel.push(v);
+          }
+          render();
+        });
+      });
+
+      var vb = document.getElementById("validateBtn");
+      if (vb) vb.addEventListener("click", function () {
+        if (state.sel.length === 0) { alert(t("selectAtLeastOne")); return; }
+        recordAnswer(); state.checked = true; render();
+      });
+
+      var nb = document.getElementById("nextBtn");
+      if (nb) nb.addEventListener("click", function () {
+        if (!CFG.features.feedback) {
+          if (state.sel.length === 0) { alert(t("selectAtLeastOne")); return; }
+          recordAnswer();
+        }
+        if (state.index < CFG.questions.length - 1) {
+          state.index++; state.sel = []; state.checked = false; render();
+        } else {
+          state.screen = "end"; render();
+        }
+      });
+    }
+
+    if (state.screen === "end") {
+      var rb = document.getElementById("restartBtn");
+      if (rb) rb.addEventListener("click", function () {
+        state = { screen: "intro", index: 0, answers: [], sel: [], checked: false, name: state.name };
+        render();
+      });
+      var cb = document.getElementById("csvBtn");
+      if (cb) cb.addEventListener("click", downloadCsv);
+      var ce = document.getElementById("certBtn");
+      if (ce) ce.addEventListener("click", showCertificate);
+    }
+  }
+
+  render();
+})();
+<\/script>
+</body>
+</html></script>
+
+  <script src="data/questions.js"></script>
+  <script src="admin/i18n.js"></script>
+  <script src="admin/admin.js"></script>
+</body>
+</html>
