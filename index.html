@@ -61,6 +61,21 @@
       </section>
 
       <section class="card">
+        <h2>⬆️ Importer des thèmes &amp; questions</h2>
+        <p class="hint" id="bankStatus" style="margin-top:0;">Aucun ajout importé (banque de base uniquement).</p>
+        <label class="field">
+          <span>Fichier JSON (thèmes et/ou questions)</span>
+          <input type="file" id="bankImport" accept=".json,application/json">
+        </label>
+        <div class="row" style="gap:8px;">
+          <button class="btn-secondary" id="bankTemplate" style="font-size:.8rem;padding:8px 10px;">📄 Modèle JSON</button>
+          <button class="btn-secondary" id="bankExport" style="font-size:.8rem;padding:8px 10px;">⬇️ Exporter la banque</button>
+          <button class="btn-secondary" id="bankReset" style="font-size:.8rem;padding:8px 10px;">🗑️ Réinitialiser</button>
+        </div>
+        <p class="hint">Le fichier importé enrichit la banque (fusion par <code>id</code>). Les ajouts sont mémorisés dans ce navigateur. Téléchargez le <strong>modèle</strong> pour voir le format attendu, ou <strong>exportez la banque</strong> pour l'éditer puis la réimporter.</p>
+      </section>
+
+      <section class="card">
         <h2>⚙️ Options du quiz</h2>
         <div class="checks">
           <label class="check"><input type="checkbox" id="optFeedback" checked>

@@ -12,6 +12,122 @@
   // --- État applicatif (logo stocké en data URI) -----------------------------
   var state = { logo: "" };
 
+  // --- Banque de questions : base (data/questions.js) + ajouts importés -------
+  // Les ajouts sont fusionnés par id (l'import écrase une entrée de même id) et
+  // persistés en localStorage afin de survivre au rechargement de la page.
+  var BASE_THEMES = (window.THEMES || []).slice();
+  var BASE_QUESTIONS = (window.QUESTIONS || []).slice();
+  var STORE_KEY = "cyberAdminBank_v1";
+  var additions = loadAdditions();
+
+  function loadAdditions() {
+    try { var s = localStorage.getItem(STORE_KEY); if (s) return normalizeBank(JSON.parse(s)); } catch (e) {}
+    return { themes: [], questions: [] };
+  }
+  function saveAdditions() { try { localStorage.setItem(STORE_KEY, JSON.stringify(additions)); } catch (e) {} }
+
+  function dedupeById(arr) {
+    var map = {}, order = [];
+    arr.forEach(function (it) { if (!(it.id in map)) order.push(it.id); map[it.id] = it; });
+    return order.map(function (id) { return map[id]; });
+  }
+  function rebuildBank() {
+    window.THEMES = dedupeById(BASE_THEMES.concat(additions.themes));
+    window.QUESTIONS = dedupeById(BASE_QUESTIONS.concat(additions.questions));
+  }
+
+  // Valide et nettoie une banque importée (tolérant : ignore les entrées invalides).
+  function normalizeBank(obj) {
+    var out = { themes: [], questions: [] };
+    if (!obj || typeof obj !== "object") return out;
+    (Array.isArray(obj.themes) ? obj.themes : []).forEach(function (t) {
+      if (!t || t.id == null) return;
+      var i18n = (t.i18n && typeof t.i18n === "object") ? t.i18n : { fr: String(t.label || t.id) };
+      out.themes.push({ id: String(t.id), i18n: i18n });
+    });
+    (Array.isArray(obj.questions) ? obj.questions : []).forEach(function (q) {
+      if (!q || q.id == null || !q.theme || !q.i18n || typeof q.i18n !== "object") return;
+      var type = ["single", "multiple", "truefalse"].indexOf(q.type) >= 0 ? q.type : "single";
+      var complexity = [1, 2, 3].indexOf(+q.complexity) >= 0 ? +q.complexity : 2;
+      var i18n = {};
+      Object.keys(q.i18n).forEach(function (lang) {
+        var b = q.i18n[lang];
+        if (b && b.question && Array.isArray(b.options) && b.options.length >= 2) {
+          i18n[lang] = {
+            question: String(b.question),
+            options: b.options.map(String),
+            explanation: String(b.explanation || "")
+          };
+        }
+      });
+      if (Object.keys(i18n).length === 0) return;
+      var maxOpts = i18n[Object.keys(i18n)[0]].options.length;
+      var correct = (Array.isArray(q.correct) ? q.correct : []).map(Number)
+        .filter(function (n) { return !isNaN(n) && n >= 0 && n < maxOpts; });
+      if (correct.length === 0) return;
+      out.questions.push({ id: String(q.id), theme: String(q.theme), complexity: complexity, type: type, correct: correct, i18n: i18n });
+    });
+    return out;
+  }
+
+  // Fusionne une banque importée dans les ajouts, crée les thèmes manquants,
+  // persiste et reconstruit. Retourne le nombre d'éléments réellement ajoutés.
+  function applyImport(parsed) {
+    var norm = normalizeBank(parsed);
+    additions.themes = dedupeById(additions.themes.concat(norm.themes));
+    additions.questions = dedupeById(additions.questions.concat(norm.questions));
+    // Crée automatiquement un thème pour tout theme.id référencé mais inconnu.
+    var known = {};
+    BASE_THEMES.concat(additions.themes).forEach(function (t) { known[t.id] = true; });
+    norm.questions.forEach(function (q) {
+      if (!known[q.theme]) { additions.themes.push({ id: q.theme, i18n: { fr: q.theme } }); known[q.theme] = true; }
+    });
+    additions.themes = dedupeById(additions.themes);
+    saveAdditions();
+    rebuildBank();
+    return { themes: norm.themes.length, questions: norm.questions.length };
+  }
+
+  function downloadJson(filename, obj) {
+    var blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  // Modèle d'import téléchargeable (FR + EN, les 3 types de question).
+  var IMPORT_TEMPLATE = {
+    themes: [
+      { id: "mon_theme", i18n: { fr: "Mon thème personnalisé", en: "My custom theme" } }
+    ],
+    questions: [
+      { id: "q_perso_1", theme: "mon_theme", complexity: 1, type: "single", correct: [0],
+        i18n: {
+          fr: { question: "Question à choix unique ?", options: ["Bonne réponse", "Mauvaise", "Mauvaise"], explanation: "Pourquoi c'est la bonne réponse." },
+          en: { question: "Single-choice question?", options: ["Correct answer", "Wrong", "Wrong"], explanation: "Why it is correct." }
+        } },
+      { id: "q_perso_2", theme: "mon_theme", complexity: 2, type: "multiple", correct: [0, 2],
+        i18n: {
+          fr: { question: "Question à choix multiple ?", options: ["Bonne", "Mauvaise", "Bonne"], explanation: "Deux bonnes réponses." }
+        } },
+      { id: "q_perso_3", theme: "mon_theme", complexity: 1, type: "truefalse", correct: [0],
+        i18n: {
+          fr: { question: "Affirmation vraie ou fausse ?", options: ["Vrai", "Faux"], explanation: "C'est vrai." }
+        } }
+    ]
+  };
+
+  function updateBankStatus() {
+    var el = $("#bankStatus");
+    if (!el) return;
+    var nt = additions.themes.length, nq = additions.questions.length;
+    el.textContent = (nt || nq)
+      ? "Ajouts importés : " + nt + " thème(s), " + nq + " question(s)."
+      : "Aucun ajout importé (banque de base uniquement).";
+  }
+
   // Présélections de couleurs.
   var PRESETS = [
     { name: "Océan",    primary: "#0ea5e9", accent: "#0284c7", bg: "#f8fafc", text: "#0f172a" },
@@ -86,7 +202,7 @@
       block.innerHTML =
         '<div class="head">' +
           '<label><input type="checkbox" class="theme-on" value="' + th.id + '"> ' +
-            "<strong>" + th.i18n.fr + "</strong></label>" +
+            "<strong>" + (th.i18n.fr || th.i18n[Object.keys(th.i18n)[0]] || th.id) + "</strong></label>" +
           '<span class="avail">' + total + " dispo.</span>" +
         "</div>" +
         '<div class="controls">' +
@@ -183,7 +299,7 @@
     langs.forEach(function (code) { ui[code] = QUIZ_UI[code] || QUIZ_UI.fr; });
     THEMES.forEach(function (th) {
       themeLabels[th.id] = {};
-      langs.forEach(function (code) { themeLabels[th.id][code] = th.i18n[code] || th.i18n.fr; });
+      langs.forEach(function (code) { themeLabels[th.id][code] = th.i18n[code] || th.i18n.fr || th.id; });
     });
 
     return {
@@ -277,12 +393,19 @@
     setTimeout(function () { t.className = "toast" + (isError ? " error" : ""); }, 3200);
   }
 
+  function activateFirstTheme() {
+    var first = $(".theme-block .theme-on");
+    if (first && !$(".theme-block.active")) { first.checked = true; first.dispatchEvent(new Event("change")); }
+  }
+
   // ------------------------------------------------------------------- Init
   function init() {
+    rebuildBank();          // base + ajouts importés persistés
     renderLanguages();
     renderThemes();
     renderSwatches();
     renderFonts();
+    updateBankStatus();
 
     // Valeurs par défaut des couleurs (preset Océan).
     $("#primary").value = PRESETS[0].primary;
@@ -320,9 +443,50 @@
 
     $("#exportBtn").addEventListener("click", exportFile);
 
+    // --- Import / gestion de la banque de questions ---
+    $("#bankImport").addEventListener("change", function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      var input = this;
+      reader.onload = function () {
+        var parsed;
+        try { parsed = JSON.parse(reader.result); }
+        catch (e) { toast("JSON invalide : " + e.message, true); input.value = ""; return; }
+        var added = applyImport(parsed);
+        input.value = "";
+        if (added.themes === 0 && added.questions === 0) {
+          toast("Aucun thème ni question valide trouvé dans le fichier.", true);
+          return;
+        }
+        renderThemes();
+        activateFirstTheme();
+        updateBankStatus();
+        doRefresh();
+        toast("Importé : +" + added.themes + " thème(s), +" + added.questions + " question(s).");
+      };
+      reader.readAsText(f);
+    });
+    $("#bankTemplate").addEventListener("click", function () {
+      downloadJson("modele-questions.json", IMPORT_TEMPLATE);
+    });
+    $("#bankExport").addEventListener("click", function () {
+      downloadJson("banque-questions.json", { themes: window.THEMES, questions: window.QUESTIONS });
+    });
+    $("#bankReset").addEventListener("click", function () {
+      if (!confirm("Supprimer tous les thèmes et questions importés ? La banque de base est conservée.")) return;
+      additions = { themes: [], questions: [] };
+      saveAdditions();
+      rebuildBank();
+      renderThemes();
+      activateFirstTheme();
+      updateBankStatus();
+      doRefresh();
+      toast("Ajouts importés supprimés.");
+    });
+
     // Active un thème par défaut pour un aperçu immédiat.
-    var first = $(".theme-block .theme-on");
-    if (first) { first.checked = true; first.dispatchEvent(new Event("change")); }
+    activateFirstTheme();
 
     doRefresh();
   }
